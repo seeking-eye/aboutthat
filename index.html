@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AboutThat — Personal Blog</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa4b2;--accent:#7dd3fc}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;background:linear-gradient(180deg,#071025 0%, #071827 100%);color:#e6eef6}
+    header{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid rgba(255,255,255,0.03)}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,#0ea5e9,#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700;color:#04263a}
+    h1{font-size:18px;margin:0}
+    .actions{display:flex;gap:8px;align-items:center}
+    button{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:inherit;cursor:pointer}
+    main{max-width:960px;margin:28px auto;padding:0 20px}
+    .grid{display:grid;grid-template-columns:1fr 320px;gap:20px}
+    .feed{display:flex;flex-direction:column;gap:14px}
+    .post{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));padding:18px;border-radius:12px;box-shadow:0 4px 18px rgba(2,6,23,0.6)}
+    .post h2{margin:0 0 8px 0}
+    .meta{font-size:13px;color:var(--muted);margin-bottom:12px}
+    .comments{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.06)}
+    .comment{margin-bottom:10px;font-size:14px}
+    .comment strong{color:var(--accent)}
+    .comment-form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+    .sidebar{position:sticky;top:20px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    .input,textarea{width:100%;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit}
+    textarea{min-height:160px;resize:vertical}
+    .hidden{display:none}
+    .small{font-size:13px;color:var(--muted)}
+    .controls{display:flex;gap:8px;margin-top:8px}
+    .post-actions{display:flex;gap:8px;justify-content:flex-end}
+    .center{display:flex;justify-content:center;align-items:center}
+    footer{padding:18px;text-align:center;color:var(--muted);font-size:13px}
+    .danger{border-color:rgba(255,75,75,0.25)}
+    .pill{background:rgba(255,255,255,0.03);padding:6px 10px;border-radius:999px;font-size:13px}
+    @media(max-width:880px){.grid{grid-template-columns:1fr}.sidebar{position:static}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">AT</div>
+      <div>
+        <h1>AboutThat</h1>
+        <div class="small">Your personal space for blogs & notes</div>
+      </div>
+    </div>
+    <div class="actions">
+      <div id="loginStatus" class="pill">Not signed in</div>
+      <button id="loginBtn">Sign in</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="grid">
+      <section class="feed" id="feed">
+        <!-- posts will be inserted here -->
+      </section>
+
+      <aside class="sidebar">
+        <div class="post" id="adminPanel">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>Admin panel</strong>
+            <small class="small">Only visible after sign-in</small>
+          </div>
+
+          <div id="adminContent" class="hidden">
+            <label>Title</label>
+            <input id="title" class="input" placeholder="Post title">
+            <label style="margin-top:10px">Content (HTML allowed)</label>
+            <textarea id="content" class="input" placeholder="Write your post here..."></textarea>
+            <div class="controls">
+              <button id="publishBtn">Publish</button>
+              <button id="clearDraft">Clear</button>
+            </div>
+          </div>
+
+          <div id="signedOutInfo">
+            <div class="small">Sign in to create, edit or delete posts.</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>
+    Built for you • <span id="postCount">0</span> posts
+  </footer>
+
+  <script>
+    const DEFAULT_PASSWORD = 'APJ1234!';
+    const STORAGE_KEY = 'aboutthat_posts_v2';
+
+    const $ = id => document.getElementById(id);
+
+    function loadPosts(){
+      try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }catch(e){ return []; }
+    }
+    function savePosts(posts){ localStorage.setItem(STORAGE_KEY, JSON.stringify(posts)); }
+
+    function isLoggedIn(){ return sessionStorage.getItem('aboutthat_logged_in')==='1'; }
+    function setLoggedIn(val){ val? sessionStorage.setItem('aboutthat_logged_in','1') : sessionStorage.removeItem('aboutthat_logged_in'); }
+
+    function renderLoginStatus(){
+      if(isLoggedIn()){
+        $('loginStatus').textContent = 'Signed in (admin)';
+        $('loginBtn').textContent = 'Sign out';
+        $('adminContent').classList.remove('hidden');
+        $('signedOutInfo').classList.add('hidden');
+      } else {
+        $('loginStatus').textContent = 'Not signed in';
+        $('loginBtn').textContent = 'Sign in';
+        $('adminContent').classList.add('hidden');
+        $('signedOutInfo').classList.remove('hidden');
+      }
+    }
+
+    function handleLoginClick(){
+      if(isLoggedIn()){ setLoggedIn(false); renderLoginStatus(); renderFeed(); return; }
+      const pw = prompt('Enter admin password:');
+      if(pw === (localStorage.getItem('aboutthat_password')||DEFAULT_PASSWORD)){
+        setLoggedIn(true); renderLoginStatus(); renderFeed();
+      } else alert('Wrong password');
+    }
+
+    function renderFeed(){
+      const feed = $('feed'); feed.innerHTML='';
+      const posts = loadPosts().sort((a,b)=> new Date(b.created)-new Date(a.created));
+      posts.forEach((p,idx)=>{
+        if(!p.published) return;
+        const wrap = document.createElement('article'); wrap.className='post';
+        const h = document.createElement('h2'); h.textContent = p.title;
+        const meta = document.createElement('div'); meta.className='meta';
+        meta.textContent = new Date(p.created).toLocaleString();
+        const body = document.createElement('div'); body.innerHTML = p.content;
+        wrap.appendChild(h); wrap.appendChild(meta); wrap.appendChild(body);
+
+        // comments
+        const cwrap = document.createElement('div'); cwrap.className='comments';
+        const clist = document.createElement('div');
+        (p.comments||[]).forEach(c=>{
+          const cd = document.createElement('div'); cd.className='comment';
+          cd.innerHTML = `<strong>${c.name}</strong>: ${c.text}`;
+          clist.appendChild(cd);
+        });
+        cwrap.appendChild(clist);
+        const form = document.createElement('form'); form.className='comment-form';
+        form.innerHTML = `<input class="input" name="name" placeholder="Your name" required><textarea class="input" name="text" placeholder="Your comment" required></textarea><button type="submit">Post Comment</button>`;
+        form.onsubmit = e=>{
+          e.preventDefault();
+          const name=e.target.name.value.trim(); const text=e.target.text.value.trim();
+          if(name&&text){
+            p.comments = p.comments||[]; p.comments.push({name,text}); savePosts(posts); renderFeed();
+          }
+        };
+        cwrap.appendChild(form);
+        wrap.appendChild(cwrap);
+
+        if(isLoggedIn()){
+          const pa=document.createElement('div'); pa.className='post-actions';
+          const del=document.createElement('button'); del.textContent='Delete'; del.onclick=()=>{ if(confirm('Delete post?')){ posts.splice(posts.indexOf(p),1); savePosts(posts); renderFeed(); } };
+          pa.appendChild(del); wrap.appendChild(pa);
+        }
+        feed.appendChild(wrap);
+      });
+      $('postCount').textContent = posts.length;
+    }
+
+    function publish(){
+      const title=$('title').value.trim(), content=$('content').value.trim();
+      if(!title||!content){alert('Title and content required');return;}
+      const posts=loadPosts();
+      posts.push({title,content,created:new Date().toISOString(),published:true,comments:[]});
+      savePosts(posts);
+      $('title').value=''; $('content').value='';
+      renderFeed();
+    }
+
+    document.addEventListener('DOMContentLoaded',()=>{
+      renderLoginStatus(); renderFeed();
+      $('loginBtn').onclick=handleLoginClick;
+      $('publishBtn').onclick=publish;
+      $('clearDraft').onclick=()=>{$('title').value='';$('content').value='';};
+    });
+  </script>
+</body>
+</html>
